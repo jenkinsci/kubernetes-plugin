@@ -14,6 +14,7 @@ import hudson.Extension;
 import hudson.Main;
 import hudson.TcpSlaveAgentListener;
 import hudson.Util;
+import hudson.XmlFile;
 import hudson.init.InitMilestone;
 import hudson.init.Initializer;
 import hudson.model.Descriptor;
@@ -22,6 +23,7 @@ import hudson.model.Item;
 import hudson.model.ItemGroup;
 import hudson.model.Label;
 import hudson.model.Saveable;
+import hudson.model.listeners.SaveableListener;
 import hudson.security.ACL;
 import hudson.security.AccessControlled;
 import hudson.security.Permission;
@@ -57,6 +59,7 @@ import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -183,6 +186,14 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
      * Use to watch pod events per namespace.
      */
     private transient volatile Map<String, SharedIndexInformer<Pod>> informers = new ConcurrentHashMap<>();
+
+    /**
+     * Cloud instances that have started at least one pod informer and not yet stopped them, compared by identity.
+     * Guarded by its own monitor.
+     * @see InformerCleanup
+     */
+    private static final Set<KubernetesCloud> CLOUDS_WITH_INFORMERS =
+            Collections.newSetFromMap(new IdentityHashMap<>());
 
     @DataBoundConstructor
     public KubernetesCloud(String name) {
@@ -1456,8 +1467,76 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
             LOGGER.info(String.format(
                     "Registered informer to watch pod events on namespace [%s], with labels [%s] on cloud [%s]",
                     namespace, labelsFilter, name));
+            synchronized (CLOUDS_WITH_INFORMERS) {
+                CLOUDS_WITH_INFORMERS.add(this);
+            }
             return inform;
         });
+    }
+
+    /**
+     * Stops the pod informers started by this cloud instance and clears them.
+     */
+    @Restricted(NoExternalUse.class)
+    public void closeInformers() {
+        synchronized (CLOUDS_WITH_INFORMERS) {
+            CLOUDS_WITH_INFORMERS.remove(this);
+        }
+        Map<String, SharedIndexInformer<Pod>> current = informers;
+        if (current == null) {
+            return;
+        }
+        for (String ns : List.copyOf(current.keySet())) {
+            SharedIndexInformer<Pod> informer = current.remove(ns);
+            if (informer == null) {
+                continue;
+            }
+            try {
+                informer.stop();
+                LOGGER.fine(() -> "Stopped informer on namespace [" + ns + "] of cloud [" + name + "]");
+            } catch (RuntimeException e) {
+                LOGGER.log(
+                        Level.WARNING,
+                        e,
+                        () -> "Failed to stop informer on namespace [" + ns + "] of cloud [" + name + "]");
+            }
+        }
+    }
+
+    /**
+     * Stops the pod informers of every cloud instance that started some and is no longer in {@link Jenkins#clouds}.
+     * A UI save or a JCasC apply replaces the cloud with a new instance, so the old instance is no longer listed.
+     */
+    static void closeInformersOfRemovedClouds(@NonNull Jenkins jenkins) {
+        Set<Cloud> live = Collections.newSetFromMap(new IdentityHashMap<>());
+        live.addAll(jenkins.clouds);
+        List<KubernetesCloud> removed = new ArrayList<>();
+        synchronized (CLOUDS_WITH_INFORMERS) {
+            for (KubernetesCloud cloud : CLOUDS_WITH_INFORMERS) {
+                if (!live.contains(cloud)) {
+                    removed.add(cloud);
+                }
+            }
+        }
+        for (KubernetesCloud cloud : removed) {
+            LOGGER.info(() -> "Stopping pod informers of cloud [" + cloud.name
+                    + "] because this instance is no longer in the Jenkins configuration");
+            cloud.closeInformers();
+        }
+    }
+
+    /**
+     * Stops the pod informers of replaced or removed clouds whenever the Jenkins configuration is saved.
+     */
+    @Extension
+    @Restricted(NoExternalUse.class)
+    public static class InformerCleanup extends SaveableListener {
+        @Override
+        public void onChange(Saveable o, XmlFile file) {
+            if (o instanceof Jenkins jenkins) {
+                closeInformersOfRemovedClouds(jenkins);
+            }
+        }
     }
 
     @Extension
