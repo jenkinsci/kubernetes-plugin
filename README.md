@@ -86,6 +86,23 @@ The plugin provides a garbage collection mechanism to clean up these pods. As it
 
 ![image](images/garbage-collection.png)
 
+### Agents widget
+
+A side panel widget below the build queue can show busy, idle, starting and queued agents plus the instance cap per pod template.
+It is hidden until *Show agents widget below the build queue* is enabled for at least one Kubernetes cloud, and then shows all pod templates of those clouds in the order of their configuration.
+A queued item counts only for the first pod template matching its label.
+Pod templates defined inline in a pipeline (`podTemplate` steps) are not shown.
+
+With JCasC:
+
+```yaml
+jenkins:
+  clouds:
+    - kubernetes:
+        name: kubernetes
+        showAgentsWidget: true
+```
+
 ## Static pod templates
 
 In addition to that, in the **Kubernetes Pod Template** section, we need to configure the image that will be used to 
