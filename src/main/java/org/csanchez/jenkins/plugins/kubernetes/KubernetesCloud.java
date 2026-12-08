@@ -139,6 +139,7 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
     private String namespace;
     private String jnlpregistry;
     private boolean restrictedPssSecurityContext = false;
+    private boolean showAgentsWidget;
     private boolean webSocket;
     private boolean directConnection = false;
     private String jenkinsUrl;
@@ -351,6 +352,15 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
     @DataBoundSetter
     public void setRestrictedPssSecurityContext(boolean restrictedPssSecurityContext) {
         this.restrictedPssSecurityContext = restrictedPssSecurityContext;
+    }
+
+    public boolean isShowAgentsWidget() {
+        return showAgentsWidget;
+    }
+
+    @DataBoundSetter
+    public void setShowAgentsWidget(boolean showAgentsWidget) {
+        this.showAgentsWidget = showAgentsWidget;
     }
 
     @CheckForNull
