@@ -10,7 +10,6 @@ import com.cloudbees.plugins.credentials.domains.URIRequirementBuilder;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import edu.umd.cs.findbugs.annotations.Nullable;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import hudson.Extension;
 import hudson.Main;
 import hudson.TcpSlaveAgentListener;
@@ -175,8 +174,12 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
     /** @see ContainerListenDecorator */
     private boolean activeContainers;
 
-    @NonNull
-    private DescribableList<KubernetesCloudTrait, KubernetesCloudTraitDescriptor> traits =
+    // Deliberately not @NonNull, unlike the accessors below: that annotation on this exact field
+    // is what masked the bug this fixes. XStream deserialization bypasses the constructor and
+    // this initializer entirely, and (per the `informers` comment a few lines down) doesn't
+    // reliably call readResolve() either, so this can genuinely be null -- volatile like
+    // `informers`, for the same lazily-initializing-accessor pattern below.
+    private volatile DescribableList<KubernetesCloudTrait, KubernetesCloudTraitDescriptor> traits =
             new DescribableList<>(Saveable.NOOP);
 
     /**
@@ -393,7 +396,7 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
      */
     @NonNull
     public List<KubernetesCloudTrait> getTraits() {
-        return traits;
+        return traits();
     }
 
     /**
@@ -413,7 +416,25 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
      */
     @NonNull
     public <T extends KubernetesCloudTrait> Optional<T> getTrait(Class<T> traitType) {
-        return Optional.ofNullable(this.traits.get(traitType));
+        return Optional.ofNullable(traits().get(traitType));
+    }
+
+    /**
+     * {@link #traits} is backfilled by {@link #readResolve()} for a cloud deserialized from a
+     * config.xml that predates the field, but readResolve() is not guaranteed to run for every
+     * deserialization path (see the identical caveat on {@link #informers} below) -- so every
+     * accessor goes through here instead of reading the field directly.
+     */
+    @NonNull
+    private DescribableList<KubernetesCloudTrait, KubernetesCloudTraitDescriptor> traits() {
+        if (traits == null) {
+            synchronized (this) {
+                if (traits == null) {
+                    traits = new DescribableList<>(Saveable.NOOP);
+                }
+            }
+        }
+        return traits;
     }
 
     /**
@@ -1383,9 +1404,6 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
                 + garbageCollection + '}';
     }
 
-    @SuppressFBWarnings(
-            value = "RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE",
-            justification = "XStream leaves traits null for clouds saved before the field existed")
     private Object readResolve() {
         if ((serverCertificate != null) && !serverCertificate.trim().startsWith("-----BEGIN CERTIFICATE-----")) {
             serverCertificate = new String(Base64.getDecoder().decode(serverCertificate.getBytes(UTF_8)), UTF_8);

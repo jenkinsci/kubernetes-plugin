@@ -23,6 +23,7 @@ import org.apache.commons.beanutils.PropertyUtils;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.RandomUtils;
 import org.apache.commons.lang3.builder.EqualsBuilder;
+import org.apache.commons.lang3.reflect.FieldUtils;
 import org.csanchez.jenkins.plugins.kubernetes.pod.retention.Always;
 import org.csanchez.jenkins.plugins.kubernetes.pod.retention.PodRetention;
 import org.csanchez.jenkins.plugins.kubernetes.volumes.EmptyDirVolume;
@@ -309,6 +310,22 @@ class KubernetesCloudTest {
         assertEquals(PodRetention.getKubernetesCloudDefault(), cloud.getPodRetention());
         assertEquals(KubernetesCloud.DEFAULT_WAIT_FOR_POD_SEC, cloud.getWaitForPodSec());
         assertTrue(cloud.getTraits().isEmpty());
+    }
+
+    /**
+     * readResolve() backfills a null `traits` for a cloud deserialized from a config.xml that
+     * predates the field (see emptyKubernetesCloudReadResolve above), but it is not guaranteed
+     * to run for every deserialization path -- the same caveat the `informers` field already
+     * documents. Bypasses readResolve entirely via reflection to exercise that gap directly,
+     * rather than trying to reproduce the specific XStream path that skips it.
+     */
+    @Test
+    void getTraitAndGetTraitsSurviveNullField() throws IllegalAccessException {
+        KubernetesCloud cloud = new KubernetesCloud("kubernetes");
+        FieldUtils.writeField(cloud, "traits", null, true);
+
+        assertTrue(cloud.getTraits().isEmpty());
+        assertTrue(cloud.getTrait(KubernetesCloudTrait.class).isEmpty());
     }
 
     @Test
