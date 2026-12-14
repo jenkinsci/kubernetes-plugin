@@ -329,17 +329,18 @@ class KubernetesCloudTest {
     }
 
     /**
-     * Reproduces the 2026-12-14 gauntlet-3 incident exactly: the persisted cloud there is not a
-     * plain {@link KubernetesCloud} but a {@link NonConfigurableKubernetesCloud} (CloudBees'
-     * Operations-Center-shared-cloud wrapper), and {@code readResolve()} is {@code private} in
-     * {@link KubernetesCloud}. Java/XStream only invoke a private {@code readResolve()} for
-     * direct instances of the declaring class -- a subclass instance's deserialization never
-     * calls a superclass's private {@code readResolve()} at all, because private methods are not
-     * inherited for this lookup. #2901's backfill therefore never ran for this cloud, no matter
-     * how many times it round-tripped through save/load: the fix was real but unreachable for
-     * this class. {@code getTraits()}/{@code getTrait()} are public and ordinarily inherited, so
-     * routing the self-heal through them (this change) fixes this subclass too, independent of
-     * readResolve ever running.
+     * Reproduces a real production incident caused by this bug: the persisted cloud there was not
+     * a plain {@link KubernetesCloud} but a {@link NonConfigurableKubernetesCloud} (a read-only
+     * wrapper some downstream consumers substitute for a configured cloud), and
+     * {@code readResolve()} is {@code private} in {@link KubernetesCloud}. Java/XStream only
+     * invoke a private {@code readResolve()} for direct instances of the declaring class -- a
+     * subclass instance's deserialization never calls a superclass's private
+     * {@code readResolve()} at all, because private methods are not inherited for this lookup.
+     * #2901's backfill therefore never ran for this cloud, no matter how many times it
+     * round-tripped through save/load: the fix was real but unreachable for this class.
+     * {@code getTraits()}/{@code getTrait()} are public and ordinarily inherited, so routing the
+     * self-heal through them (this change) fixes this subclass too, independent of readResolve
+     * ever running.
      */
     @Test
     void nonConfigurableKubernetesCloudWithoutTraitsElementDoesNotNpe() {
