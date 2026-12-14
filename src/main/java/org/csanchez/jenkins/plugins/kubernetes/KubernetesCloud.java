@@ -1412,6 +1412,9 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
         if (containerCap != null && containerCap == 0) {
             containerCap = null;
         }
+        if (traits == null) {
+            traits = new DescribableList<>(Saveable.NOOP);
+        }
         return this;
     }
 
