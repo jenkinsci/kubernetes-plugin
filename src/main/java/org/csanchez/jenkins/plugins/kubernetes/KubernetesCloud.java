@@ -174,11 +174,7 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
     /** @see ContainerListenDecorator */
     private boolean activeContainers;
 
-    // Deliberately not @NonNull, unlike the accessors below: that annotation on this exact field
-    // is what masked the bug this fixes. XStream deserialization bypasses the constructor and
-    // this initializer entirely, and (per the `informers` comment a few lines down) doesn't
-    // reliably call readResolve() either, so this can genuinely be null -- volatile like
-    // `informers`, for the same lazily-initializing-accessor pattern below.
+    /** May be {@code null} after deserialization; read through {@link #traits()}. */
     private volatile DescribableList<KubernetesCloudTrait, KubernetesCloudTraitDescriptor> traits =
             new DescribableList<>(Saveable.NOOP);
 
@@ -420,10 +416,8 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
     }
 
     /**
-     * {@link #traits} is backfilled by {@link #readResolve()} for a cloud deserialized from a
-     * config.xml that predates the field, but readResolve() is not guaranteed to run for every
-     * deserialization path (see the identical caveat on {@link #informers} below) -- so every
-     * accessor goes through here instead of reading the field directly.
+     * Get the configured traits, initializing them if deserialization left the field {@code null}.
+     * @return configured traits, never null
      */
     @NonNull
     private DescribableList<KubernetesCloudTrait, KubernetesCloudTraitDescriptor> traits() {

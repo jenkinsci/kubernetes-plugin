@@ -23,7 +23,6 @@ import org.apache.commons.beanutils.PropertyUtils;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.RandomUtils;
 import org.apache.commons.lang3.builder.EqualsBuilder;
-import org.apache.commons.lang3.reflect.FieldUtils;
 import org.csanchez.jenkins.plugins.kubernetes.pod.retention.Always;
 import org.csanchez.jenkins.plugins.kubernetes.pod.retention.PodRetention;
 import org.csanchez.jenkins.plugins.kubernetes.volumes.EmptyDirVolume;
@@ -313,64 +312,14 @@ class KubernetesCloudTest {
     }
 
     /**
-     * readResolve() backfills a null `traits` for a cloud deserialized from a config.xml that
-     * predates the field (see emptyKubernetesCloudReadResolve above), but it is not guaranteed
-     * to run for every deserialization path -- the same caveat the `informers` field already
-     * documents. Bypasses readResolve entirely via reflection to exercise that gap directly,
-     * rather than trying to reproduce the specific XStream path that skips it.
+     * A {@link NonConfigurableKubernetesCloud} deserialized without a {@code traits} element must
+     * expose empty traits.
      */
     @Test
-    void getTraitAndGetTraitsSurviveNullField() throws IllegalAccessException {
-        KubernetesCloud cloud = new KubernetesCloud("kubernetes");
-        FieldUtils.writeField(cloud, "traits", null, true);
-
-        assertTrue(cloud.getTraits().isEmpty());
-        assertTrue(cloud.getTrait(KubernetesCloudTrait.class).isEmpty());
-    }
-
-    /**
-     * Reproduces a real production incident caused by this bug: the persisted cloud there was not
-     * a plain {@link KubernetesCloud} but a {@link NonConfigurableKubernetesCloud} (a read-only
-     * wrapper some downstream consumers substitute for a configured cloud), and
-     * {@code readResolve()} is {@code private} in {@link KubernetesCloud}. Java/XStream only
-     * invoke a private {@code readResolve()} for direct instances of the declaring class -- a
-     * subclass instance's deserialization never calls a superclass's private
-     * {@code readResolve()} at all, because private methods are not inherited for this lookup.
-     * #2901's backfill therefore never ran for this cloud, no matter how many times it
-     * round-tripped through save/load: the fix was real but unreachable for this class.
-     * {@code getTraits()}/{@code getTrait()} are public and ordinarily inherited, so routing the
-     * self-heal through them (this change) fixes this subclass too, independent of readResolve
-     * ever running.
-     */
-    @Test
+    @LocalData
     void nonConfigurableKubernetesCloudWithoutTraitsElementDoesNotNpe() {
-        String xml = """
-                <org.csanchez.jenkins.plugins.kubernetes.NonConfigurableKubernetesCloud>
-                  <name>kubernetes</name>
-                  <templates/>
-                  <serverUrl></serverUrl>
-                  <useJenkinsProxy>false</useJenkinsProxy>
-                  <skipTlsVerify>false</skipTlsVerify>
-                  <addMasterProxyEnvVars>false</addMasterProxyEnvVars>
-                  <capOnlyOnAlivePods>false</capOnlyOnAlivePods>
-                  <restrictedPssSecurityContext>false</restrictedPssSecurityContext>
-                  <webSocket>false</webSocket>
-                  <directConnection>false</directConnection>
-                  <retentionTimeout>5</retentionTimeout>
-                  <connectTimeout>5</connectTimeout>
-                  <readTimeout>15</readTimeout>
-                  <usageRestricted>false</usageRestricted>
-                  <maxRequestsPerHost>1800</maxRequestsPerHost>
-                  <waitForPodSec>300</waitForPodSec>
-                  <podRetention class="org.csanchez.jenkins.plugins.kubernetes.pod.retention.Never"/>
-                  <activeContainers>false</activeContainers>
-                </org.csanchez.jenkins.plugins.kubernetes.NonConfigurableKubernetesCloud>
-                """;
-
-        Object deserialized = Jenkins.XSTREAM2.fromXML(xml);
-        assertInstanceOf(NonConfigurableKubernetesCloud.class, deserialized);
-        KubernetesCloud cloud = (KubernetesCloud) deserialized;
-
+        KubernetesCloud cloud = j.jenkins.clouds.get(KubernetesCloud.class);
+        assertInstanceOf(NonConfigurableKubernetesCloud.class, cloud);
         assertTrue(cloud.getTraits().isEmpty());
         assertTrue(cloud.getTrait(KubernetesCloudTrait.class).isEmpty());
     }
