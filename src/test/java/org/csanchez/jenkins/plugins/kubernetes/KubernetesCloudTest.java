@@ -308,6 +308,7 @@ class KubernetesCloudTest {
         assertEquals(KubernetesCloud.DEFAULT_MAX_REQUESTS_PER_HOST, cloud.getMaxRequestsPerHost());
         assertEquals(PodRetention.getKubernetesCloudDefault(), cloud.getPodRetention());
         assertEquals(KubernetesCloud.DEFAULT_WAIT_FOR_POD_SEC, cloud.getWaitForPodSec());
+        assertTrue(cloud.getTraits().isEmpty());
     }
 
     @Test
