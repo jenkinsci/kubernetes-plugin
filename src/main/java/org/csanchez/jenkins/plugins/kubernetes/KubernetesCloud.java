@@ -1386,7 +1386,7 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
     @SuppressFBWarnings(
             value = "RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE",
             justification = "XStream leaves traits null for clouds saved before the field existed")
-    private Object readResolve() {
+    protected Object readResolve() {
         if ((serverCertificate != null) && !serverCertificate.trim().startsWith("-----BEGIN CERTIFICATE-----")) {
             serverCertificate = new String(Base64.getDecoder().decode(serverCertificate.getBytes(UTF_8)), UTF_8);
             LOGGER.log(

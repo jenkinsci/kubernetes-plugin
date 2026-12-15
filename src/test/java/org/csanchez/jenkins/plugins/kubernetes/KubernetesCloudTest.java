@@ -313,6 +313,14 @@ class KubernetesCloudTest {
 
     @Test
     @LocalData
+    void nonConfigurableKubernetesCloudReadResolve() {
+        KubernetesCloud cloud = j.jenkins.clouds.get(KubernetesCloud.class);
+        assertInstanceOf(NonConfigurableKubernetesCloud.class, cloud);
+        assertTrue(cloud.getTraits().isEmpty());
+    }
+
+    @Test
+    @LocalData
     void readResolveContainerCapZero() {
         KubernetesCloud cloud = j.jenkins.clouds.get(KubernetesCloud.class);
         assertEquals(Integer.MAX_VALUE, cloud.getContainerCap());

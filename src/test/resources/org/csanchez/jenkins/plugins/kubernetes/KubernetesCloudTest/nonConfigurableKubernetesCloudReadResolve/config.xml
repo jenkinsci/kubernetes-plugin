@@ -1,0 +1,9 @@
+<?xml version='1.1' encoding='UTF-8'?>
+<hudson>
+  <clouds>
+    <org.csanchez.jenkins.plugins.kubernetes.NonConfigurableKubernetesCloud>
+      <name>kubernetes</name>
+      <templates/>
+    </org.csanchez.jenkins.plugins.kubernetes.NonConfigurableKubernetesCloud>
+  </clouds>
+</hudson>
