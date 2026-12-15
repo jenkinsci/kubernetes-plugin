@@ -8,6 +8,9 @@
     any non-agent container whose command is <code>sleep</code> (or <code>cat</code>)
     is made to instead run a listening script which awaits requests by the agent container.
     This is more efficient and scalable.
+    Other containers keep using the original implementation, and <code>container</code> steps
+    on them print <code>Warning: container step on unpatched container</code>;
+    see <a href="https://github.com/jenkinsci/kubernetes-plugin#warning-container-step-on-unpatched-container">the documentation</a>.
 </p>
 <p>
     <strong>Note:</strong> this mode is currently supported only on Linux.

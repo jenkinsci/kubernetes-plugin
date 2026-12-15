@@ -96,7 +96,8 @@ final class ContainerListenDecorator extends LauncherDecorator implements Serial
                         || !c.getEnv().stream().anyMatch(e -> e.getName().equals("JENKINS_CONTAINER_NAME"))) {
                     launcher.getListener()
                             .getLogger()
-                            .println("Warning: container step on unpatched container " + c.getName());
+                            .println("Warning: container step on unpatched container " + c.getName()
+                                    + "; see https://github.com/jenkinsci/kubernetes-plugin#warning-container-step-on-unpatched-container");
                     return fallback.decorate(launcher, node);
                 }
             } else {
