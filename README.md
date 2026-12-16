@@ -86,6 +86,57 @@ The plugin provides a garbage collection mechanism to clean up these pods. As it
 
 ![image](images/garbage-collection.png)
 
+### Active containers
+
+By default, the `container` step runs nested `sh` (and similar) steps in a container through the Kubernetes API server,
+the equivalent of `kubectl exec`.
+That works, but every command goes through the API server, which becomes a bottleneck when many builds run steps in containers.
+
+When **Use active containers** is selected in the cloud configuration, agent pods are created differently:
+each container whose command is `sleep` or `cat` (optionally as `/bin/…` or `/usr/bin/…`) and which mounts the workspace volume
+has its command replaced by a small `sh` script that waits for commands from the agent container.
+The agent writes each command to the shared workspace volume, the container runs it and writes back its output and exit status,
+so the API server is no longer involved.
+This is more efficient and scalable, but it is off by default.
+
+The option only affects pods created after it is selected.
+Containers which do not qualify keep using the default implementation,
+and a `container` step on them prints `Warning: container step on unpatched container <name>`.
+To make a container qualify, start it with a plain `sleep` or `cat` command:
+
+```groovy
+podTemplate(containers: [
+  containerTemplate(name: 'golang', image: 'golang:1.16.5', command: 'sleep', args: '99d')
+]) {
+  node(POD_LABEL) {
+    container('golang') {
+      sh 'go version'
+    }
+  }
+}
+```
+
+Limitations:
+
+* Linux only. On Windows agents the default implementation is used.
+* The container image needs a POSIX `sh` (BusyBox is fine).
+* Output of a command run this way is shown when the command completes, not streamed.
+  `sh` steps are unaffected, since they write their log to the workspace.
+* Environment variables whose names are not valid shell variable names are skipped,
+  with an `Ignoring unsupported env var <name>` message.
+* Environment variables with the same value as in the agent container (such as `JAVA_HOME`) are not passed on,
+  so the container keeps its own value.
+
+With [Configuration as Code](https://plugins.jenkins.io/configuration-as-code/), set `activeContainers` on the cloud:
+
+```yaml
+jenkins:
+  clouds:
+    - kubernetes:
+        name: "kubernetes"
+        activeContainers: true
+```
+
 ## Static pod templates
 
 In addition to that, in the **Kubernetes Pod Template** section, we need to configure the image that will be used to 
@@ -204,7 +255,7 @@ To execute commands in another container part of the pod (different from the one
 
 > [!NOTE]
 > The default implementation of the `container` step does not scale well.
-> Consider selecting the **Use active containers** option in cloud configuration for a more efficient mode.
+> Consider selecting the [**Use active containers**](#active-containers) option in cloud configuration for a more efficient mode.
 
 ```groovy
 podTemplate(
