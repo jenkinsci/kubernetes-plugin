@@ -32,6 +32,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PrintStream;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -59,6 +60,14 @@ final class ContainerListenDecorator extends LauncherDecorator implements Serial
     @Serial
     private static final long serialVersionUID = 1;
 
+    private static final Pattern BASH_COMPLIANT_ENV_VAR = Pattern.compile("[a-zA-Z_][a-zA-Z0-9_]*");
+
+    /**
+     * Added by {@code pipeline-groovy-lib} ({@code LibrariesAction.LibraryEnvironment}) for every library in use.
+     * Never a valid shell variable name, and users cannot turn it off, so not worth a warning on every step.
+     */
+    private static final Pattern LIBRARY_VERSION_ENV_VAR = Pattern.compile("library\\..+\\.version");
+
     private final String container;
     private final String shell;
     private final ContainerExecDecorator fallback;
@@ -67,6 +76,22 @@ final class ContainerListenDecorator extends LauncherDecorator implements Serial
         this.container = container;
         this.shell = shell;
         this.fallback = fallback;
+    }
+
+    /**
+     * Whether an environment variable can be passed to the container shell.
+     * Unsupported names are skipped, with a message in the build log unless they are known to be harmless.
+     */
+    static boolean isExportable(String key, PrintStream logger) {
+        if (BASH_COMPLIANT_ENV_VAR.matcher(key).matches()) {
+            return true;
+        }
+        if (LIBRARY_VERSION_ENV_VAR.matcher(key).matches()) {
+            LOGGER.fine(() -> "Ignoring global library env var " + key);
+        } else {
+            logger.println("Ignoring unsupported env var " + key);
+        }
+        return false;
     }
 
     @Override
@@ -127,8 +152,6 @@ final class ContainerListenDecorator extends LauncherDecorator implements Serial
     }
 
     private class LauncherImpl extends Launcher.DecoratedLauncher {
-
-        private static final Pattern BASH_COMPLIANT_ENV_VAR = Pattern.compile("[a-zA-Z_][a-zA-Z0-9_]*");
 
         private final KubernetesSlave ks;
         private final Pod pod;
@@ -212,8 +235,7 @@ final class ContainerListenDecorator extends LauncherDecorator implements Serial
                         continue;
                     }
                     var k = env.substring(0, i);
-                    if (!BASH_COMPLIANT_ENV_VAR.matcher(k).matches()) {
-                        listener.getLogger().println("Ignoring unsupported env var " + k);
+                    if (!isExportable(k, listener.getLogger())) {
                         continue;
                     }
                     sb.append("export ");
