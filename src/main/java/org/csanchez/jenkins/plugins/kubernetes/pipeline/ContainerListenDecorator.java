@@ -92,13 +92,16 @@ final class ContainerListenDecorator extends LauncherDecorator implements Serial
                     .findFirst()
                     .orElse(null);
             if (c != null) {
-                if (c.getEnv() == null
-                        || !c.getEnv().stream().anyMatch(e -> e.getName().equals("JENKINS_CONTAINER_NAME"))) {
-                    launcher.getListener()
-                            .getLogger()
-                            .println("Warning: container step on unpatched container " + c.getName());
-                    return fallback.decorate(launcher, node);
-                }
+               if (c.getEnv() == null
+        || !c.getEnv().stream().anyMatch(e ->
+                e.getName().equals("JENKINS_CONTAINER_NAME"))) {
+    if (!isInjectedAgent(c)) {
+        launcher.getListener()
+                .getLogger()
+                .println("Warning: container step on unpatched container " + c.getName());
+    }
+    return fallback.decorate(launcher, node);
+}
             } else {
                 launcher.getListener().getLogger().println("Warning: could not find container " + container);
                 return fallback.decorate(launcher, node);
@@ -326,6 +329,14 @@ final class ContainerListenDecorator extends LauncherDecorator implements Serial
         sb.append("'");
     }
 
+    private static boolean isInjectedAgent(Container container) {
+    return List.of("/jenkins-agent/jenkins-agent")
+                    .equals(container.getCommand())
+            && container.getEnv() != null
+            && container.getEnv().stream().anyMatch(e ->
+                    "JENKINS_AGENT_FILE".equals(e.getName()));
+    }
+    
     private static Stream<String> workspaceVolumeMountPath(Container container) {
         return container.getVolumeMounts().stream()
                 .filter(vm -> vm.getName().equals(PodTemplateBuilder.WORKSPACE_VOLUME_NAME))
