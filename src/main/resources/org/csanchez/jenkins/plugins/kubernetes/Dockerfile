@@ -1,1 +1,1 @@
-FROM jenkins/inbound-agent:3391.va_37fa_a_305d6d-1-jdk25
+FROM jenkins/inbound-agent:3398.v6017b_7079644-1-jdk25
