@@ -1055,6 +1055,48 @@ agent {
 }
 ```
 
+## Warning: container step on unpatched container
+
+```
+Warning: container step on unpatched container golang
+```
+
+This message only appears when **Use active containers** is selected in the cloud configuration.
+In that mode, when the agent pod is created, every container whose command is `sleep` or `cat`
+(optionally as `/bin/…` or `/usr/bin/…`) and which mounts the workspace volume is _patched_:
+its command is replaced by a small listener script that runs commands sent by the agent container.
+
+A `container` step that targets a container which was not patched prints this warning
+and falls back to the default implementation, which runs commands through the Kubernetes API server (like `kubectl exec`).
+Your build still works and behaves as it would with **Use active containers** cleared;
+it just does not get the efficiency gain for that container.
+The warning is printed each time a command is launched in the container, so a single `sh` step can print it several times.
+
+Common reasons a container is left unpatched:
+
+* It has no `command`, so it runs the image's own entrypoint.
+* Its command is something else that keeps it alive, such as `sh -c 'sleep infinity'` or `tail -f /dev/null`.
+* It does not mount the workspace volume.
+* It is the agent container itself (for example `container('jnlp')`).
+
+To fix it, start the container with a plain `sleep` or `cat` command, for example:
+
+```groovy
+containerTemplate(name: 'golang', image: 'golang:1.16.5', command: 'sleep', args: '99d')
+```
+
+```yaml
+  - name: golang
+    image: golang:1.16.5
+    command:
+    - sleep
+    args:
+    - 99d
+```
+
+If a container has to keep its own command, do not run `container` steps in it.
+Add a separate container with a plain `sleep` or `cat` command and run the steps there.
+
 
 # Building and Testing
 
