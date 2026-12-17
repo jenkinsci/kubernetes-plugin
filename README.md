@@ -1043,8 +1043,8 @@ containerTemplate(name: 'golang', image: 'golang:1.16.5', command: 'sleep', args
     - 99d
 ```
 
-If the container has to keep its own command, you can safely ignore the warning,
-or clear **Use active containers** to go back to the default implementation for all containers.
+If a container has to keep its own command, do not run `container` steps in it.
+Add a separate container with a plain `sleep` or `cat` command and run the steps there.
 
 
 # Building and Testing
