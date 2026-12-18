@@ -442,6 +442,9 @@ public class KubernetesSlave extends AbstractCloudSlave {
 
         if (deletePod) {
             deleteSlavePod(listener, client);
+            if (cloud.isAgentSecretEnabled() && getNamespace() != null) {
+                AgentSecret.delete(client, getNamespace(), getPodName());
+            }
             Metrics.metricRegistry().counter(MetricNames.PODS_TERMINATED).inc();
         } else {
             // Log warning, as the agent pod may still be running

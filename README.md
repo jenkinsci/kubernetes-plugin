@@ -86,6 +86,17 @@ The plugin provides a garbage collection mechanism to clean up these pods. As it
 
 ![image](images/garbage-collection.png)
 
+When the agent secret feature below is enabled, garbage collection also deletes orphaned agent secrets (no matching pod, older than the garbage collection timeout).
+
+### Agent secret as a Kubernetes Secret
+
+By default the agent connection secret is passed to the pod as a plaintext `JENKINS_SECRET` environment variable.
+Select **Agent secret as Kubernetes Secret** in the cloud configuration (`agentSecretEnabled` in JCasC) to instead store it in a
+Kubernetes `Secret` named `<pod name>-jenkins-secret`, created before the pod and referenced from `JENKINS_SECRET` through `secretKeyRef`.
+The secret is deleted when the agent pod is deleted, is owned by the pod (so Kubernetes also removes it with the pod), and orphans are cleaned up by garbage collection.
+
+This feature is disabled by default because it requires extra RBAC permissions on `secrets` in the agent namespace: `create`, `get`, `list`, `patch`, `update` and `delete`.
+
 ### Active containers
 
 By default, the `container` step runs nested `sh` (and similar) steps in a container through the Kubernetes API server,

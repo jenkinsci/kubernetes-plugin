@@ -470,7 +470,9 @@ public class PodTemplateBuilder {
             SlaveComputer computer = agent.getComputer();
             if (computer != null) {
                 // Add some default env vars for Jenkins
-                env.put("JENKINS_SECRET", computer.getJnlpMac());
+                if (!agent.getKubernetesCloud().isAgentSecretEnabled()) {
+                    env.put("JENKINS_SECRET", computer.getJnlpMac());
+                }
                 // JENKINS_AGENT_NAME is default in jnlp-slave
                 // JENKINS_NAME only here for backwords compatability
                 env.put("JENKINS_NAME", computer.getName());
@@ -506,6 +508,21 @@ public class PodTemplateBuilder {
         Map<String, EnvVar> envVarsMap = new HashMap<>();
 
         env.entrySet().forEach(item -> envVarsMap.put(item.getKey(), new EnvVar(item.getKey(), item.getValue(), null)));
+        if (agent != null
+                && agent.getComputer() != null
+                && agent.getKubernetesCloud().isAgentSecretEnabled()) {
+            envVarsMap.put(
+                    "JENKINS_SECRET",
+                    new EnvVarBuilder()
+                            .withName("JENKINS_SECRET")
+                            .withNewValueFrom()
+                            .withNewSecretKeyRef()
+                            .withName(AgentSecret.secretName(agent.getPodName()))
+                            .withKey(AgentSecret.SECRET_KEY)
+                            .endSecretKeyRef()
+                            .endValueFrom()
+                            .build());
+        }
         return envVarsMap;
     }
 

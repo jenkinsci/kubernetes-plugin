@@ -141,6 +141,7 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
     private String jnlpregistry;
     private boolean restrictedPssSecurityContext = false;
     private boolean webSocket;
+    private boolean agentSecretEnabled;
     private boolean directConnection = false;
     private String jenkinsUrl;
 
@@ -325,6 +326,15 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
     @DataBoundSetter
     public void setAddMasterProxyEnvVars(boolean addMasterProxyEnvVars) {
         this.addMasterProxyEnvVars = addMasterProxyEnvVars;
+    }
+
+    public boolean isAgentSecretEnabled() {
+        return agentSecretEnabled;
+    }
+
+    @DataBoundSetter
+    public void setAgentSecretEnabled(boolean agentSecretEnabled) {
+        this.agentSecretEnabled = agentSecretEnabled;
     }
 
     public String getNamespace() {
@@ -969,6 +979,7 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
                 && Objects.equals(podRetention, that.podRetention)
                 && Objects.equals(waitForPodSec, that.waitForPodSec)
                 && Objects.equals(garbageCollection, that.garbageCollection)
+                && agentSecretEnabled == that.agentSecretEnabled
                 && useJenkinsProxy == that.useJenkinsProxy;
     }
 
@@ -982,6 +993,7 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
                 serverCertificate,
                 skipTlsVerify,
                 addMasterProxyEnvVars,
+                agentSecretEnabled,
                 capOnlyOnAlivePods,
                 namespace,
                 jnlpregistry,

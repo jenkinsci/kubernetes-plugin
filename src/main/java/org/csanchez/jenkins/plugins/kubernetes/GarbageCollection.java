@@ -13,6 +13,7 @@ import hudson.model.Descriptor;
 import hudson.model.TaskListener;
 import hudson.util.FormValidation;
 import io.fabric8.kubernetes.api.model.Pod;
+import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import java.io.IOException;
 import java.time.Duration;
@@ -25,6 +26,7 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 import jenkins.model.Jenkins;
 import jenkins.util.SystemProperties;
 import org.jenkinsci.plugins.kubernetes.auth.KubernetesAuthException;
@@ -195,6 +197,9 @@ public class GarbageCollection extends AbstractDescribableImpl<GarbageCollection
                                         LOGGER.log(Level.INFO, () -> "Deleting orphan pod " + getQualifiedName(pod));
                                         client.resource(pod).delete();
                                     });
+                            if (cloud.isAgentSecretEnabled()) {
+                                garbageCollectSecrets(client, ns, cloud, gc);
+                            }
                         }
                     } catch (KubernetesClientException e) {
                         LOGGER.log(Level.WARNING, "Unexpected error while calling Kubernetes API", e);
@@ -205,6 +210,49 @@ public class GarbageCollection extends AbstractDescribableImpl<GarbageCollection
                     }
                 });
             }
+        }
+
+        /**
+         * Delete agent secrets whose pod no longer exists. Secrets younger than the GC timeout are left alone
+         * since their pod may not have been created yet.
+         */
+        private static void garbageCollectSecrets(
+                KubernetesClient client, String ns, KubernetesCloud cloud, GarbageCollection gc) {
+            var podNames = client.pods().inNamespace(ns).list().getItems().stream()
+                    .map(p -> p.getMetadata().getName())
+                    .collect(Collectors.toSet());
+            var now = Instant.now();
+            client
+                    .secrets()
+                    .inNamespace(ns)
+                    .withLabel(LABEL_KUBERNETES_CONTROLLER, sanitizeLabel(cloud.getJenkinsUrlOrNull()))
+                    .withLabel(AgentSecret.LABEL_AGENT_SECRET, "true")
+                    .list()
+                    .getItems()
+                    .stream()
+                    .filter(secret -> {
+                        var meta = secret.getMetadata();
+                        var podName = meta.getAnnotations() == null
+                                ? null
+                                : meta.getAnnotations().get(AgentSecret.ANNOTATION_POD_NAME);
+                        if (podName == null || podNames.contains(podName)) {
+                            return false;
+                        }
+                        try {
+                            var created = Instant.parse(meta.getCreationTimestamp());
+                            return Duration.between(created, now).compareTo(gc.getDurationTimeout()) > 0;
+                        } catch (RuntimeException e) {
+                            return false;
+                        }
+                    })
+                    .forEach(secret -> {
+                        LOGGER.log(
+                                Level.INFO,
+                                () -> "Deleting orphan secret "
+                                        + secret.getMetadata().getNamespace() + "/"
+                                        + secret.getMetadata().getName());
+                        client.resource(secret).delete();
+                    });
         }
 
         private static String getQualifiedName(@NonNull Pod pod) {
