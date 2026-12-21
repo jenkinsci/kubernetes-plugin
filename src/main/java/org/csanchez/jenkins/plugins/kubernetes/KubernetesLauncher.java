@@ -104,6 +104,13 @@ public class KubernetesLauncher extends JNLPLauncher {
         return !launched;
     }
 
+    /**
+     * Whether the agent connected and the node started accepting tasks.
+     */
+    public boolean isLaunched() {
+        return launched;
+    }
+
     @Override
     @SuppressFBWarnings(value = "SWL_SLEEP_WITH_LOCK_HELD", justification = "This is fine")
     public synchronized void launch(SlaveComputer computer, TaskListener listener) {

@@ -66,6 +66,7 @@ import jenkins.util.Timer;
 import org.csanchez.jenkins.plugins.kubernetes.KubernetesClientProvider;
 import org.csanchez.jenkins.plugins.kubernetes.KubernetesCloud;
 import org.csanchez.jenkins.plugins.kubernetes.KubernetesComputer;
+import org.csanchez.jenkins.plugins.kubernetes.KubernetesLauncher;
 import org.csanchez.jenkins.plugins.kubernetes.KubernetesSlave;
 import org.csanchez.jenkins.plugins.kubernetes.PodUtils;
 import org.jenkinsci.plugins.kubernetes.auth.KubernetesAuthException;
@@ -537,7 +538,11 @@ public class Reaper extends ComputerListener {
         LOGGER.info(() -> sb + " Removing corresponding node " + node.getNodeName() + " from Jenkins.");
         runListener.getLogger().println(sb);
         logLastLinesThenTerminateNode(node, pod, runListener);
-        PodUtils.cancelQueueItemFor(pod, "PodFailure");
+        // Once the agent has connected, the queue item it was provisioned for has left the queue: an item with the
+        // same run and label is a newer request, e.g. the retry of the node block that this pod failure just aborted.
+        if (!(node.getLauncher() instanceof KubernetesLauncher launcher && launcher.isLaunched())) {
+            PodUtils.cancelQueueItemFor(pod, "PodFailure");
+        }
         disconnectComputer(node, cause);
     }
 

@@ -31,6 +31,8 @@ import static org.mockito.Mockito.*;
 
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.ExtensionList;
+import hudson.model.Queue;
+import hudson.model.Result;
 import hudson.model.TaskListener;
 import hudson.slaves.ComputerLauncher;
 import hudson.util.StreamTaskListener;
@@ -42,6 +44,7 @@ import io.fabric8.kubernetes.client.server.mock.KubernetesMockServer;
 import io.fabric8.kubernetes.client.utils.Utils;
 import io.fabric8.mockwebserver.http.RecordedRequest;
 import java.net.HttpURLConnection;
+import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -53,8 +56,12 @@ import java.util.logging.Logger;
 import java.util.stream.Collectors;
 import org.csanchez.jenkins.plugins.kubernetes.*;
 import org.csanchez.jenkins.plugins.kubernetes.PodTemplate;
+import org.csanchez.jenkins.plugins.kubernetes.pipeline.PodTemplateStepExecution;
 import org.hamcrest.Description;
 import org.hamcrest.TypeSafeMatcher;
+import org.jenkinsci.plugins.workflow.cps.CpsFlowDefinition;
+import org.jenkinsci.plugins.workflow.job.WorkflowJob;
+import org.jenkinsci.plugins.workflow.job.WorkflowRun;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -622,6 +629,67 @@ class ReaperTest {
         verify(node.getComputer()).disconnect(isA(PodOfflineCause.class));
         // verify node is still registered (will be removed when pod deleted)
         assertEquals(1, j.jenkins.getNodes().size(), "jenkins nodes");
+    }
+
+    @Test
+    @Timeout(value = 30_000, unit = TimeUnit.MILLISECONDS)
+    void testPodFailedBeforeAgentLaunchedCancelsQueueItem() throws Exception {
+        assertPodFailureCancelsQueueItem(false, true);
+    }
+
+    @Test
+    @Timeout(value = 30_000, unit = TimeUnit.MILLISECONDS)
+    void testPodFailedAfterAgentLaunchedKeepsQueueItem() throws Exception {
+        // the item in the queue is a newer request, e.g. the retry of the node block that the pod failure aborted
+        assertPodFailureCancelsQueueItem(true, false);
+    }
+
+    private void assertPodFailureCancelsQueueItem(boolean launched, boolean expectCancelled) throws Exception {
+        WorkflowJob p = j.createProject(WorkflowJob.class, "p");
+        p.setDefinition(new CpsFlowDefinition("node('pod-label') {}", true));
+        WorkflowRun b = p.scheduleBuild2(0).waitForStart();
+        await().until(() -> queueItemFor(b) != null);
+
+        KubernetesCloud cloud = addCloud("k8s", "foo");
+        KubernetesSlave node = addNode(cloud, "node-123", "node");
+        KubernetesLauncher launcher = mock(KubernetesLauncher.class);
+        when(launcher.isLaunched()).thenReturn(launched);
+        when(node.getLauncher()).thenReturn(launcher);
+        Pod node123 = createPod(node);
+        node123.getMetadata().setAnnotations(Map.of(PodTemplateStepExecution.POD_ANNOTATION_RUN_URL, b.getUrl()));
+        node123.getMetadata().setLabels(Map.of(PodTemplate.JENKINS_LABEL, "pod-label"));
+        node123.getStatus().setPhase("Failed");
+
+        server.expect()
+                .withPath("/api/v1/namespaces/foo/pods?allowWatchBookmarks=true&watch=true")
+                .andUpgradeToWebSocket()
+                .open()
+                .waitFor(EVENT_WAIT_PERIOD_MS)
+                .andEmit(new WatchEvent(node123, "MODIFIED"))
+                .waitFor(EVENT_WAIT_PERIOD_MS)
+                .andEmit(new WatchEvent(node123, "BOOKMARK"))
+                .done()
+                .always();
+        server.expect()
+                .withPath("/api/v1/namespaces/foo/pods/node-123")
+                .andReturn(200, node123)
+                .once();
+
+        Reaper.getInstance().maybeActivate();
+
+        // the computer is disconnected after the queue item would have been cancelled
+        verify(node.getComputer(), timeout(10_000)).disconnect(isA(PodOfflineCause.class));
+        assertEquals(expectCancelled, queueItemFor(b) == null, "queue item cancelled");
+
+        j.jenkins.getQueue().clear();
+        j.assertBuildStatus(Result.ABORTED, j.waitForCompletion(b));
+    }
+
+    private Queue.Item queueItemFor(WorkflowRun b) {
+        return Arrays.stream(j.jenkins.getQueue().getItems())
+                .filter(item -> b.getUrl().equals(item.task.getUrl()))
+                .findFirst()
+                .orElse(null);
     }
 
     @Test
