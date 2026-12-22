@@ -481,6 +481,27 @@ class PodTemplateBuilderTest {
     }
 
     @Test
+    void jenkinsSecretFromKubernetesSecretWhenEnabled() {
+        setupStubs();
+        when(cloud.isAgentSecretEnabled()).thenReturn(true);
+        {
+            when(slave.getPodName()).thenReturn(AGENT_NAME);
+            Pod pod = new PodTemplateBuilder(new PodTemplate(), slave).build();
+            EnvVar secret = toContainerMap(pod).get("jnlp").getEnv().stream()
+                    .filter(e -> e.getName().equals("JENKINS_SECRET"))
+                    .findFirst()
+                    .orElseThrow();
+            assertNull(secret.getValue());
+            assertEquals(
+                    AgentSecret.secretName(AGENT_NAME),
+                    secret.getValueFrom().getSecretKeyRef().getName());
+            assertEquals(
+                    AgentSecret.SECRET_KEY,
+                    secret.getValueFrom().getSecretKeyRef().getKey());
+        }
+    }
+
+    @Test
     void namespaceFromCloud() {
         when(cloud.getNamespace()).thenReturn("cloud-namespace");
         PodTemplate template = new PodTemplate();

@@ -27,6 +27,7 @@ package org.csanchez.jenkins.plugins.kubernetes;
 import static java.util.logging.Level.FINE;
 import static java.util.logging.Level.INFO;
 import static java.util.logging.Level.WARNING;
+import static org.csanchez.jenkins.plugins.kubernetes.PodTemplateUtils.sanitizeLabel;
 
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
@@ -167,9 +168,23 @@ public class KubernetesLauncher extends JNLPLauncher {
                     client.pods().inNamespace(namespace).withName(podName).get();
             if (existingPod == null) {
                 LOGGER.log(FINE, () -> "Creating Pod: " + cloudName + " " + namespace + "/" + podName);
+                if (cloud.isAgentSecretEnabled()) {
+                    AgentSecret.create(
+                            client,
+                            namespace,
+                            podName,
+                            computer.getJnlpMac(),
+                            sanitizeLabel(cloud.getJenkinsUrlOrNull()));
+                }
                 try {
                     pod = client.pods().inNamespace(namespace).create(pod);
+                    if (cloud.isAgentSecretEnabled()) {
+                        AgentSecret.adoptByPod(client, pod);
+                    }
                 } catch (KubernetesClientException e) {
+                    if (cloud.isAgentSecretEnabled()) {
+                        AgentSecret.delete(client, namespace, podName);
+                    }
                     Metrics.metricRegistry()
                             .counter(MetricNames.CREATION_FAILED)
                             .inc();

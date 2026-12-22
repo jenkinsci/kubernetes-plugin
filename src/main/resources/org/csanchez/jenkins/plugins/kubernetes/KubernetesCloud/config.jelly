@@ -66,6 +66,10 @@ THE SOFTWARE.
       <f:checkbox default="false" />
     </f:entry>
 
+    <f:entry title="${%Agent secret as Kubernetes Secret}" field="agentSecretEnabled">
+      <f:checkbox/>
+    </f:entry>
+
     <f:entry title="${%Jenkins URL}" field="jenkinsUrl">
       <f:textbox />
     </f:entry>
