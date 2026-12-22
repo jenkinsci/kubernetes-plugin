@@ -168,7 +168,8 @@ final class ContainerListenDecorator extends LauncherDecorator implements Serial
                 var sb = new StringBuilder();
                 var pwdF = starter.pwd();
                 var pwd = pwdF != null ? pwdF.getRemote() : null;
-                var envVars = starter.envs();
+                // undo FileMonitoringTask.escape
+                var envVars = ContainerExecDecorator.fixDoubleDollar(starter.envs());
                 var kc = ks.toComputer();
                 if (kc != null) {
                     // Remove env vars which are simply inherited from the agent container’s environment.

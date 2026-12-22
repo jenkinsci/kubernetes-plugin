@@ -23,6 +23,7 @@ import hudson.model.Result;
 import java.util.logging.Level;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.jvnet.hudson.test.Issue;
 
 class ContainerListenDecoratorTest extends AbstractKubernetesPipelineTest {
 
@@ -58,6 +59,14 @@ class ContainerListenDecoratorTest extends AbstractKubernetesPipelineTest {
     void activeContainerCustomWorkingDir() throws Exception {
         r.assertBuildStatusSuccess(r.waitForCompletion(createJobThenScheduleRun()));
         r.assertLogContains("running in container in /else$where/workspace/", b);
+    }
+
+    @Issue("https://github.com/jenkinsci/kubernetes-plugin/issues/2911")
+    @Test
+    void activeContainerEnvVarDollarSign() throws Exception {
+        r.assertBuildStatusSuccess(r.waitForCompletion(createJobThenScheduleRun()));
+        r.assertLogContains("outside container: this.is_$MY_String", b);
+        r.assertLogContains("inside container: this.is_$MY_String", b);
     }
 
     // TODO missing test coverage (compare https://github.com/jenkinsci/kubernetes-plugin/pull/2837/commits):
