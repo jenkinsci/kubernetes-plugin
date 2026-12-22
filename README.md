@@ -859,6 +859,25 @@ containerLog 'mongodb'
 
 Also see the online help and [examples/containerLog.groovy](examples/containerLog.groovy).
 
+## Validating agent labels before queueing
+
+By default, Jenkins keeps a `node('some-label')` step queued if no node or cloud currently matches the label (for example, to allow dynamic `podTemplate` blocks, other clouds, or nodes added later to satisfy it). To fail fast with an actionable error instead of waiting for a timeout or manual cancellation, call the opt-in `validateAgentLabel` step before requesting the node:
+
+```groovy
+validateAgentLabel 'jdk25'
+node('jdk25') {
+    sh 'java -version'
+}
+```
+
+#### Required Parameters
+* **label** the Jenkins label expression to validate (for example, `'jdk25'` or `'linux && jdk25'`). Parameter name can be omitted in simple usage.
+
+#### Optional Parameters
+* **cloud** restrict validation to a single named cloud (default: check all configured nodes and clouds).
+
+Validation fails the build immediately if no configured node with executors, authorized Kubernetes pod template (static or currently registered dynamic template), or other configured cloud can satisfy the label expression.
+
 # Features controlled using system properties
 
 Please read [Features controlled by system properties](https://www.jenkins.io/doc/book/managing/system-properties/) page to know how to set up system properties within Jenkins.

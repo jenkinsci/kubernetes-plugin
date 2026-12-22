@@ -61,13 +61,21 @@ public class KubernetesFolderProperty extends AbstractFolderProperty<AbstractFol
 
     @SuppressWarnings({"rawtypes"})
     public static boolean isAllowed(KubernetesSlave agent, Job job) {
-        ItemGroup parent = job.getParent();
-        Set<String> allowedClouds = new HashSet<>();
+        return isAllowed(agent.getKubernetesCloud(), job);
+    }
 
-        KubernetesCloud targetCloud = agent.getKubernetesCloud();
-        if (targetCloud.isUsageRestricted()) {
-            KubernetesFolderProperty.collectAllowedClouds(allowedClouds, parent);
-            return allowedClouds.contains(targetCloud.name);
+    /**
+     * Checks whether the given job is permitted to use the specified Kubernetes cloud.
+     *
+     * @param cloud the target Kubernetes cloud
+     * @param job   the job requesting an agent
+     * @return {@code true} if the cloud is unrestricted or allowed by a parent folder property
+     */
+    public static boolean isAllowed(@NonNull KubernetesCloud cloud, @NonNull Job<?, ?> job) {
+        if (cloud.isUsageRestricted()) {
+            Set<String> allowedClouds = new HashSet<>();
+            collectAllowedClouds(allowedClouds, job.getParent());
+            return allowedClouds.contains(cloud.name);
         }
         return true;
     }
