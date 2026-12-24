@@ -157,8 +157,21 @@ final class ContainerListenDecorator extends LauncherDecorator implements Serial
                 var bootstrap = work.child("bootstrap.sh");
                 if (!bootstrap.exists()) {
                     work.mkdirs();
-                    bootstrap.copyFrom(ContainerListenDecorator.class.getResource("scripts/container-bootstrap.sh"));
-                    LOGGER.fine(() -> "created " + bootstrap);
+                    // Containers source this file as soon as it exists, so it must appear with its full content.
+                    var tmp = work.child("bootstrap.sh.%016x.tmp"
+                            .formatted(RandomGenerator.getDefault().nextLong()));
+                    try {
+                        tmp.copyFrom(ContainerListenDecorator.class.getResource("scripts/container-bootstrap.sh"));
+                        tmp.renameTo(bootstrap);
+                        LOGGER.fine(() -> "created " + bootstrap);
+                    } catch (IOException x) {
+                        // renameTo does not replace an existing file, such as one created by a parallel branch.
+                        if (!bootstrap.exists()) {
+                            throw x;
+                        }
+                        LOGGER.log(Level.FINE, x, () -> bootstrap + " was already created");
+                        tmp.delete();
+                    }
                 }
                 procDir = work.child(container)
                         .child("%016x".formatted(RandomGenerator.getDefault().nextLong()));
@@ -225,7 +238,10 @@ final class ContainerListenDecorator extends LauncherDecorator implements Serial
                     quote(sb, cmd);
                     sb.append(" ");
                 }
-                f.write(sb.toString(), null);
+                // As above, the container runs this file as soon as it exists.
+                var scriptTmp = procDir.child("script.sh.tmp");
+                scriptTmp.write(sb.toString(), null);
+                scriptTmp.renameTo(f);
                 LOGGER.fine(() -> "wrote to " + f + ": \n" + sb);
                 if (!starter.quiet()) {
                     maskedPrintCommandLine(
