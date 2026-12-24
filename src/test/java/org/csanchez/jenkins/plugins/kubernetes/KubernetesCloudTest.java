@@ -19,6 +19,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import jenkins.model.Jenkins;
 import jenkins.model.JenkinsLocationConfiguration;
+import jenkins.model.experimentalflags.UserExperimentalFlagsProperty;
 import org.apache.commons.beanutils.PropertyUtils;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.RandomUtils;
@@ -30,6 +31,7 @@ import org.csanchez.jenkins.plugins.kubernetes.volumes.PodVolume;
 import org.csanchez.jenkins.plugins.kubernetes.volumes.workspace.WorkspaceVolume;
 import org.htmlunit.html.DomElement;
 import org.htmlunit.html.DomNodeList;
+import org.htmlunit.html.HtmlAnchor;
 import org.htmlunit.html.HtmlElement;
 import org.htmlunit.html.HtmlForm;
 import org.htmlunit.html.HtmlInput;
@@ -289,6 +291,36 @@ class KubernetesCloudTest {
         p = wc.goTo("cloud/kubernetes/templates");
         DomElement row = p.getElementById("template_" + podTemplate.getId());
         assertNotNull(row);
+    }
+
+    @Test
+    void podTemplatesTab() throws Exception {
+        KubernetesCloud cloud = new KubernetesCloud("kubernetes");
+        PodTemplate podTemplate = new PodTemplate();
+        podTemplate.setName("java");
+        cloud.addTemplate(podTemplate);
+        j.jenkins.clouds.add(cloud);
+        j.jenkins.setSecurityRealm(j.createDummySecurityRealm());
+        User.getById("admin", true)
+                .addProperty(new UserExperimentalFlagsProperty(Map.of("new-agent-page.flag", "true")));
+        JenkinsRule.WebClient wc = j.createWebClient().login("admin");
+        HtmlPage p = wc.goTo("cloud/kubernetes/");
+        HtmlAnchor tab = p.querySelectorAll(".jenkins-tabs__tab").stream()
+                .map(HtmlAnchor.class::cast)
+                .filter(a -> a.getTextContent().trim().equals("Pod templates"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(j.contextPath + "/cloud/kubernetes/templates", tab.getHrefAttribute());
+        HtmlPage templates = tab.click();
+        assertEquals(200, templates.getWebResponse().getStatusCode());
+        assertEquals(
+                "Pod templates",
+                templates
+                        .querySelector(".jenkins-tabs__tab--selected")
+                        .getTextContent()
+                        .trim());
+        assertNotNull(templates.getElementById("template_" + podTemplate.getId()));
+        assertNotNull(wc.goTo("cloud/kubernetes/new").getFormByName("config"));
     }
 
     @Test
