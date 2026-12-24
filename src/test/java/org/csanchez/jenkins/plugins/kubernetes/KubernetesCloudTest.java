@@ -19,7 +19,6 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import jenkins.model.Jenkins;
 import jenkins.model.JenkinsLocationConfiguration;
-import jenkins.model.experimentalflags.UserExperimentalFlagsProperty;
 import org.apache.commons.beanutils.PropertyUtils;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.apache.commons.lang3.RandomUtils;
@@ -300,10 +299,7 @@ class KubernetesCloudTest {
         podTemplate.setName("java");
         cloud.addTemplate(podTemplate);
         j.jenkins.clouds.add(cloud);
-        j.jenkins.setSecurityRealm(j.createDummySecurityRealm());
-        User.getById("admin", true)
-                .addProperty(new UserExperimentalFlagsProperty(Map.of("new-agent-page.flag", "true")));
-        JenkinsRule.WebClient wc = j.createWebClient().login("admin");
+        JenkinsRule.WebClient wc = j.createWebClient();
         HtmlPage p = wc.goTo("cloud/kubernetes/");
         HtmlAnchor tab = p.querySelectorAll(".jenkins-tabs__tab").stream()
                 .map(HtmlAnchor.class::cast)
