@@ -12,8 +12,8 @@ do
     then
       echo "Handling $procdir"
       touch "$procdir/seen"
-      `cat "$procdir/shell.txt"` "$procdir/script.sh" <&- >"$procdir/out.txt" 2>"$procdir/err.txt"
-      r=$?
+      r=0
+      `cat "$procdir/shell.txt"` "$procdir/script.sh" <&- >"$procdir/out.txt" 2>"$procdir/err.txt" || r=$?
       echo $r >"$procdir/status.txt.tmp"
       mv "$procdir/status.txt.tmp" "$procdir/status.txt"
       echo "Completed $procdir with status $r"
