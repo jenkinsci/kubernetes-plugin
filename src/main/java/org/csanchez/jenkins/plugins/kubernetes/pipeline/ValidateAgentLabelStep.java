@@ -3,13 +3,14 @@ package org.csanchez.jenkins.plugins.kubernetes.pipeline;
 import edu.umd.cs.findbugs.annotations.CheckForNull;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
-import hudson.ExtensionList;
 import hudson.Util;
 import hudson.model.Run;
 import hudson.model.TaskListener;
+import hudson.slaves.Cloud;
 import hudson.util.ListBoxModel;
 import java.io.Serializable;
 import java.util.Set;
+import jenkins.model.Jenkins;
 import org.jenkinsci.plugins.workflow.steps.Step;
 import org.jenkinsci.plugins.workflow.steps.StepContext;
 import org.jenkinsci.plugins.workflow.steps.StepDescriptor;
@@ -75,8 +76,15 @@ public class ValidateAgentLabelStep extends Step implements Serializable {
 
         @SuppressWarnings("unused") // by stapler/jelly
         public ListBoxModel doFillCloudItems() {
-            return ExtensionList.lookupSingleton(PodTemplateStep.DescriptorImpl.class)
-                    .doFillCloudItems();
+            ListBoxModel result = new ListBoxModel();
+            result.add("—any—", "");
+            if (!Jenkins.get().hasPermission(Jenkins.MANAGE)) {
+                return result;
+            }
+            for (Cloud cloud : Jenkins.get().clouds) {
+                result.add(cloud.name);
+            }
+            return result;
         }
     }
 }

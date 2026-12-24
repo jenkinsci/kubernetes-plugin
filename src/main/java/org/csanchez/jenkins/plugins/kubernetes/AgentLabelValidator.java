@@ -8,8 +8,8 @@ import hudson.model.Job;
 import hudson.model.Label;
 import hudson.model.Node;
 import hudson.slaves.Cloud;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import jenkins.model.Jenkins;
 
 /**
@@ -63,18 +63,18 @@ public final class AgentLabelValidator {
             return;
         }
 
-        // Check live nodes directly to avoid relying on stale Label caches.
-        if (nodeCanSatisfy(jenkins, parsedLabel, job)) {
+        // Check live nodes and clouds directly to avoid relying on stale Label caches.
+        Set<String> restrictedMatchingClouds = new LinkedHashSet<>();
+        if (nodeCanSatisfy(jenkins, parsedLabel, job, restrictedMatchingClouds)) {
             return;
         }
         for (Node node : jenkins.getNodes()) {
-            if (nodeCanSatisfy(node, parsedLabel, job)) {
+            if (nodeCanSatisfy(node, parsedLabel, job, restrictedMatchingClouds)) {
                 return;
             }
         }
 
         // Check clouds directly because Label#getClouds() is cached and not reset by dynamic PodTemplateMap changes.
-        List<String> restrictedMatchingClouds = new ArrayList<>();
         for (Cloud cloud : jenkins.clouds) {
             if (cloud instanceof KubernetesCloud k8sCloud) {
                 if (!k8sCloud.getTemplatesFor(parsedLabel).isEmpty()) {
@@ -122,12 +122,20 @@ public final class AgentLabelValidator {
         }
     }
 
-    private static boolean nodeCanSatisfy(@NonNull Node node, @NonNull Label label, @CheckForNull Job<?, ?> job) {
+    private static boolean nodeCanSatisfy(
+            @NonNull Node node,
+            @NonNull Label label,
+            @CheckForNull Job<?, ?> job,
+            @NonNull Set<String> restrictedMatchingClouds) {
         if (node.getNumExecutors() <= 0 || !label.matches(node)) {
             return false;
         }
         if (node instanceof KubernetesSlave k8sSlave) {
-            return isCloudAllowed(k8sSlave.getKubernetesCloud(), job);
+            KubernetesCloud cloud = k8sSlave.getKubernetesCloud();
+            if (!isCloudAllowed(cloud, job)) {
+                restrictedMatchingClouds.add(cloud.name);
+                return false;
+            }
         }
         return true;
     }
