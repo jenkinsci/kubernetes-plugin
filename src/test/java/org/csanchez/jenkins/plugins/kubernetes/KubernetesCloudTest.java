@@ -30,6 +30,7 @@ import org.csanchez.jenkins.plugins.kubernetes.volumes.PodVolume;
 import org.csanchez.jenkins.plugins.kubernetes.volumes.workspace.WorkspaceVolume;
 import org.htmlunit.html.DomElement;
 import org.htmlunit.html.DomNodeList;
+import org.htmlunit.html.HtmlAnchor;
 import org.htmlunit.html.HtmlElement;
 import org.htmlunit.html.HtmlForm;
 import org.htmlunit.html.HtmlInput;
@@ -289,6 +290,33 @@ class KubernetesCloudTest {
         p = wc.goTo("cloud/kubernetes/templates");
         DomElement row = p.getElementById("template_" + podTemplate.getId());
         assertNotNull(row);
+    }
+
+    @Test
+    void podTemplatesTab() throws Exception {
+        KubernetesCloud cloud = new KubernetesCloud("kubernetes");
+        PodTemplate podTemplate = new PodTemplate();
+        podTemplate.setName("java");
+        cloud.addTemplate(podTemplate);
+        j.jenkins.clouds.add(cloud);
+        JenkinsRule.WebClient wc = j.createWebClient();
+        HtmlPage p = wc.goTo("cloud/kubernetes/");
+        HtmlAnchor tab = p.querySelectorAll(".jenkins-tabs__tab").stream()
+                .map(HtmlAnchor.class::cast)
+                .filter(a -> a.getTextContent().trim().equals("Pod templates"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(j.contextPath + "/cloud/kubernetes/templates", tab.getHrefAttribute());
+        HtmlPage templates = tab.click();
+        assertEquals(200, templates.getWebResponse().getStatusCode());
+        assertEquals(
+                "Pod templates",
+                templates
+                        .querySelector(".jenkins-tabs__tab--selected")
+                        .getTextContent()
+                        .trim());
+        assertNotNull(templates.getElementById("template_" + podTemplate.getId()));
+        assertNotNull(wc.goTo("cloud/kubernetes/new").getFormByName("config"));
     }
 
     @Test

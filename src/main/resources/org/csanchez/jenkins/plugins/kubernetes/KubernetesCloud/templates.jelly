@@ -18,17 +18,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 -->
 <?jelly escape-by-default='true'?>
-<j:jelly xmlns:j="jelly:core" xmlns:st="jelly:stapler" xmlns:d="jelly:define" xmlns:l="/lib/layout"
-         xmlns:t="/lib/hudson" xmlns:f="/lib/form">
-    <!-- with empty type attribute, takes full width space, works only because core doesn't provide a CSS "app-page-body-" -->
-    <l:layout title="${it.name} - ${%Pod templates}"
-              type="${request2.hasParameter('expand') ? 'full-screen' : 'two-column'}">
-      <st:include page="sidepanel.jelly"/>
-
-      <l:main-panel>
+<j:jelly xmlns:j="jelly:core" xmlns:l="/lib/layout">
+    <l:cloud-subpage cloud="${it}" title="${%Pod templates}">
         <j:choose>
             <j:when test="${not empty it.templates}">
-                <l:app-bar title="${it.name} - ${%Pod templates}">
+                <l:app-bar title="${%Pod templates}" headingLevel="h2">
                     <j:if test="${it.hasManagePermission()}">
                         <a name="newTemplate" class="jenkins-button jenkins-button--primary" href="new">
                             <l:icon src="symbol-add"/>
@@ -62,7 +56,7 @@ THE SOFTWARE.
                 </table>
             </j:when>
             <j:otherwise>
-                <l:app-bar title="${it.name} - ${%Pod templates}"/>
+                <l:app-bar title="${%Pod templates}" headingLevel="h2"/>
                 <j:if test="${it.hasManagePermission()}">
                     <div >
                         <section>
@@ -80,6 +74,5 @@ THE SOFTWARE.
                 </j:if>
             </j:otherwise>
         </j:choose>
-      </l:main-panel>
-    </l:layout>
+    </l:cloud-subpage>
 </j:jelly>
