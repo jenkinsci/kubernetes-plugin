@@ -1,12 +1,12 @@
 package org.csanchez.jenkins.plugins.kubernetes;
 
+import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
 import java.util.Collection;
 import java.util.Set;
 import jenkins.model.Jenkins;
 import jenkins.model.Tab;
 import jenkins.model.TransientActionFactory;
-import org.jspecify.annotations.NonNull;
 
 /**
  * The tab of a cloud's pod templates, on the cloud's page.

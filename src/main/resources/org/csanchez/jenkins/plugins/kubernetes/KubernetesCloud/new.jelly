@@ -22,7 +22,7 @@ THE SOFTWARE.
   <l:cloud-subpage cloud="${it}" permission="${app.MANAGE_AND_SYSTEM_READ}" title="${%New pod template}">
     <j:set var="canManageTemplate" value="${it.hasManagePermission()}"/>
     <j:set var="readOnlyMode" value="${!canManageTemplate}"/>
-      <h2>${%New pod template settings}</h2>
+      <l:app-bar title="${%New pod template settings}" headingLevel="h2"/>
       <f:form method="post" action="create" name="config" class="jenkins-form">
         <!-- main body of the configuration -->
 
