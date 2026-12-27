@@ -332,7 +332,7 @@ public class KubernetesFactoryAdapter {
         private final String credentialsId;
         private final ItemGroup context;
         private final KubernetesAuthConfig authConfig;
-        private String token;
+        private Secret token;
         private long lastLookup = System.nanoTime();
 
         CredentialsTokenProvider(
@@ -340,7 +340,7 @@ public class KubernetesFactoryAdapter {
             this.credentialsId = credentialsId;
             this.context = context;
             this.authConfig = authConfig;
-            this.token = token;
+            this.token = Secret.fromString(token);
         }
 
         @Override
@@ -349,7 +349,7 @@ public class KubernetesFactoryAdapter {
                 try {
                     String current = lookupToken();
                     if (Util.fixEmpty(current) != null) {
-                        token = current;
+                        token = Secret.fromString(current);
                     }
                 } catch (KubernetesAuthException | RuntimeException e) {
                     LOGGER.log(
@@ -359,7 +359,7 @@ public class KubernetesFactoryAdapter {
                 }
                 lastLookup = System.nanoTime();
             }
-            return token;
+            return token.getPlainText();
         }
 
         @CheckForNull
