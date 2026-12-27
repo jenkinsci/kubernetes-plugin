@@ -37,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.cloudbees.plugins.credentials.CredentialsScope;
 import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
+import com.cloudbees.plugins.credentials.impl.UsernamePasswordCredentialsImpl;
 import hudson.ProxyConfiguration;
 import hudson.util.Secret;
 import io.fabric8.kubernetes.client.Config;
@@ -76,6 +77,8 @@ class KubernetesFactoryAdapterTest {
     private static final String KUBERNETES_PORT = "443";
     private static final String KUBERNETES_MASTER_URL = "https://" + KUBERNETES_HOST + ":" + KUBERNETES_PORT + "/";
 
+    private static final String TOKEN_REUSE_SECONDS = KubernetesFactoryAdapter.class.getName() + ".tokenReuseSeconds";
+
     private final Map<String, String> systemProperties = new HashMap<>();
 
     private JenkinsRule j;
@@ -102,6 +105,7 @@ class KubernetesFactoryAdapterTest {
 
     @AfterEach
     void afterEach() {
+        System.clearProperty(TOKEN_REUSE_SECONDS);
         for (String key : systemProperties.keySet()) {
             String s = systemProperties.get(key);
             if (s != null) {
@@ -254,5 +258,58 @@ class KubernetesFactoryAdapterTest {
             assertArrayEquals(new String[] {".acme.com"}, configuration.getNoProxy());
             assertEquals("http://proxy.com:123", configuration.getHttpsProxy());
         }
+    }
+
+    @Test
+    void rotatedTokenIsUsedByExistingClient() throws Exception {
+        System.setProperty(TOKEN_REUSE_SECONDS, "0");
+        setToken("first");
+        try (KubernetesClient client =
+                new KubernetesFactoryAdapter("http://example.com", null, "rotated", false).createClient()) {
+            assertEquals(
+                    "first", client.getConfiguration().getOauthTokenProvider().getToken());
+
+            setToken("second");
+            assertEquals(
+                    "second", client.getConfiguration().getOauthTokenProvider().getToken());
+
+            // keep the last known token while the credentials are missing, and recover afterwards
+            SystemCredentialsProvider.getInstance().getCredentials().clear();
+            assertEquals(
+                    "second", client.getConfiguration().getOauthTokenProvider().getToken());
+            setToken("third");
+            assertEquals(
+                    "third", client.getConfiguration().getOauthTokenProvider().getToken());
+        }
+    }
+
+    @Test
+    void tokenIsReusedBetweenLookups() throws Exception {
+        setToken("first");
+        try (KubernetesClient client =
+                new KubernetesFactoryAdapter("http://example.com", null, "rotated", false).createClient()) {
+            setToken("second");
+            assertEquals(
+                    "first", client.getConfiguration().getOauthTokenProvider().getToken());
+        }
+    }
+
+    @Test
+    void usernamePasswordHasNoTokenProvider() throws Exception {
+        SystemCredentialsProvider.getInstance()
+                .getCredentials()
+                .add(new UsernamePasswordCredentialsImpl(CredentialsScope.GLOBAL, "basic", null, "user", "password"));
+        try (KubernetesClient client =
+                new KubernetesFactoryAdapter("http://example.com", null, "basic", false).createClient()) {
+            assertNull(client.getConfiguration().getOauthTokenProvider());
+            assertEquals("user", client.getConfiguration().getUsername());
+        }
+    }
+
+    private static void setToken(String token) {
+        SystemCredentialsProvider.getInstance().getCredentials().clear();
+        SystemCredentialsProvider.getInstance()
+                .getCredentials()
+                .add(new StringCredentialsImpl(CredentialsScope.GLOBAL, "rotated", null, Secret.fromString(token)));
     }
 }
