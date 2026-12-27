@@ -17,16 +17,21 @@ import io.fabric8.kubernetes.client.Config;
 import io.fabric8.kubernetes.client.ConfigBuilder;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientBuilder;
+import io.fabric8.kubernetes.client.OAuthTokenProvider;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
 import java.util.logging.Logger;
 import jenkins.authentication.tokens.api.AuthenticationTokens;
 import jenkins.model.Jenkins;
+import jenkins.util.SystemProperties;
 import org.jenkinsci.plugins.kubernetes.auth.KubernetesAuth;
 import org.jenkinsci.plugins.kubernetes.auth.KubernetesAuthConfig;
 import org.jenkinsci.plugins.kubernetes.auth.KubernetesAuthException;
+import org.jenkinsci.plugins.kubernetes.auth.impl.KubernetesAuthToken;
 import org.kohsuke.accmod.Restricted;
 import org.kohsuke.accmod.restrictions.NoExternalUse;
 
@@ -49,6 +54,12 @@ public class KubernetesFactoryAdapter {
 
     @CheckForNull
     private final String caCertData;
+
+    @CheckForNull
+    private final String credentialsId;
+
+    @NonNull
+    private final ItemGroup context;
 
     @CheckForNull
     private final KubernetesAuth auth;
@@ -145,6 +156,8 @@ public class KubernetesFactoryAdapter {
         this.serviceAddress = serviceAddress;
         this.namespace = namespace;
         this.caCertData = decodeBase64IfNeeded(caCertData);
+        this.credentialsId = credentialsId;
+        this.context = context;
         this.auth = AuthenticationTokens.convert(KubernetesAuth.class, resolveCredentials(credentialsId, context));
         this.skipTlsVerify = skipTlsVerify;
         this.connectTimeout = connectTimeout;
@@ -180,8 +193,14 @@ public class KubernetesFactoryAdapter {
         }
 
         if (auth != null) {
-            builder =
-                    auth.decorate(builder, new KubernetesAuthConfig(builder.getMasterUrl(), caCertData, skipTlsVerify));
+            KubernetesAuthConfig authConfig =
+                    new KubernetesAuthConfig(builder.getMasterUrl(), caCertData, skipTlsVerify);
+            builder = auth.decorate(builder, authConfig);
+            if (auth instanceof KubernetesAuthToken) {
+                String token = getToken(builder.getOauthTokenProvider(), builder.getOauthToken());
+                builder = builder.withOauthTokenProvider(
+                        new CredentialsTokenProvider(credentialsId, context, authConfig, token));
+            }
             // If authentication is provided, disable autoconfigure flag to deactivate auto refresh
             builder = builder.withAutoConfigure(false);
         }
@@ -290,5 +309,68 @@ public class KubernetesFactoryAdapter {
             throw new KubernetesAuthException("No credentials found with id " + credentialsId);
         }
         return c;
+    }
+
+    @CheckForNull
+    private static String getToken(@CheckForNull OAuthTokenProvider provider, @CheckForNull String token) {
+        return provider != null ? provider.getToken() : token;
+    }
+
+    /**
+     * Looks the credentials up again when the client needs a token, so that watches, which outlive the cached client,
+     * reconnect with the current token after it was rotated.
+     */
+    private static class CredentialsTokenProvider implements OAuthTokenProvider {
+
+        /**
+         * How long a token is reused, in seconds. The client asks for the token on every request, and a lookup may be
+         * expensive with some credentials providers.
+         */
+        private final long reuseNanos = TimeUnit.SECONDS.toNanos(
+                SystemProperties.getLong(KubernetesFactoryAdapter.class.getName() + ".tokenReuseSeconds", 30L));
+
+        private final String credentialsId;
+        private final ItemGroup context;
+        private final KubernetesAuthConfig authConfig;
+        private String token;
+        private long lastLookup = System.nanoTime();
+
+        CredentialsTokenProvider(
+                String credentialsId, ItemGroup context, KubernetesAuthConfig authConfig, @CheckForNull String token) {
+            this.credentialsId = credentialsId;
+            this.context = context;
+            this.authConfig = authConfig;
+            this.token = token;
+        }
+
+        @Override
+        public synchronized String getToken() {
+            if (System.nanoTime() - lastLookup >= reuseNanos) {
+                try {
+                    String current = lookupToken();
+                    if (Util.fixEmpty(current) != null) {
+                        token = current;
+                    }
+                } catch (KubernetesAuthException | RuntimeException e) {
+                    LOGGER.log(
+                            Level.WARNING,
+                            e,
+                            () -> "Failed to look up credentials " + credentialsId + ", using the previous token");
+                }
+                lastLookup = System.nanoTime();
+            }
+            return token;
+        }
+
+        @CheckForNull
+        private String lookupToken() throws KubernetesAuthException {
+            KubernetesAuth auth =
+                    AuthenticationTokens.convert(KubernetesAuth.class, resolveCredentials(credentialsId, context));
+            if (!(auth instanceof KubernetesAuthToken)) {
+                return null;
+            }
+            ConfigBuilder builder = auth.decorate(new ConfigBuilder(Config.empty()), authConfig);
+            return KubernetesFactoryAdapter.getToken(builder.getOauthTokenProvider(), builder.getOauthToken());
+        }
     }
 }

@@ -29,10 +29,13 @@ import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import com.cloudbees.plugins.credentials.CredentialsScope;
+import com.cloudbees.plugins.credentials.SystemCredentialsProvider;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.ExtensionList;
 import hudson.model.TaskListener;
 import hudson.slaves.ComputerLauncher;
+import hudson.util.Secret;
 import hudson.util.StreamTaskListener;
 import io.fabric8.kubernetes.api.model.*;
 import io.fabric8.kubernetes.client.KubernetesClient;
@@ -55,6 +58,7 @@ import org.csanchez.jenkins.plugins.kubernetes.*;
 import org.csanchez.jenkins.plugins.kubernetes.PodTemplate;
 import org.hamcrest.Description;
 import org.hamcrest.TypeSafeMatcher;
+import org.jenkinsci.plugins.plaincredentials.impl.StringCredentialsImpl;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -448,6 +452,57 @@ class ReaperTest {
 
         // watch is still active
         assertShouldBeWatching(r, cloud);
+    }
+
+    @Test
+    @Timeout(60)
+    void testWatchReconnectsWithRotatedToken() throws Exception {
+        String reuseProperty = "org.csanchez.jenkins.plugins.kubernetes.KubernetesFactoryAdapter.tokenReuseSeconds";
+        System.setProperty(reuseProperty, "0");
+        try {
+            setToken("first");
+            KubernetesCloud cloud = addCloud("k8s", "foo");
+            cloud.setCredentialsId("rotated");
+            String watchPodsPath = "/api/v1/namespaces/foo/pods?allowWatchBookmarks=true&watch=true";
+            // the watch ends right after it was opened, and the client reconnects
+            server.expect().withPath(watchPodsPath).andReturnChunked(200).once();
+            server.expect()
+                    .withPath(watchPodsPath)
+                    .andUpgradeToWebSocket()
+                    .open()
+                    .done()
+                    .always();
+
+            Reaper r = Reaper.getInstance();
+            r.maybeActivate();
+            assertShouldBeWatching(r, cloud);
+            assertEquals("Bearer first", nextWatchRequest(watchPodsPath).getHeader("Authorization"));
+
+            setToken("second");
+            String authorization;
+            do {
+                authorization = nextWatchRequest(watchPodsPath).getHeader("Authorization");
+            } while ("Bearer first".equals(authorization));
+            assertEquals("Bearer second", authorization);
+        } finally {
+            System.clearProperty(reuseProperty);
+        }
+    }
+
+    private RecordedRequest nextWatchRequest(String path) throws Exception {
+        RecordedRequest request;
+        do {
+            request = server.takeRequest(30, TimeUnit.SECONDS);
+            assertNotNull(request, "no request to " + path);
+        } while (!path.equals(request.getPath()));
+        return request;
+    }
+
+    private static void setToken(String token) {
+        SystemCredentialsProvider.getInstance().getCredentials().clear();
+        SystemCredentialsProvider.getInstance()
+                .getCredentials()
+                .add(new StringCredentialsImpl(CredentialsScope.GLOBAL, "rotated", null, Secret.fromString(token)));
     }
 
     @Test
