@@ -79,6 +79,9 @@ public class KubernetesSlave extends AbstractCloudSlave {
     private String podTemplateId;
 
     private transient PodTemplate template;
+
+    // Only used between CloudProvisioningListener.onComplete and NodeListener.onCreated.
+    transient volatile KubernetesProvisioningLimits.Reservation provisioningReservation;
     // Weakly-referenced dedup set: it only needs to answer "was the provisioning banner already
     // printed for this executable" while the build is running (during which the executable is
     // strongly reachable elsewhere). Strong references here would retain every build that ever

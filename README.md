@@ -968,6 +968,26 @@ To inspect the json messages sent back and forth to the Kubernetes API server yo
 a new [Jenkins log recorder](https://wiki.jenkins-ci.org/display/JENKINS/Logging) for `okhttp3`
 at `DEBUG` level.
 
+## Diagnosing provisioning limits
+
+The cloud and template caps include pending plans and installed agents, including offline agents.
+The plugin rebuilds its initial counts from Jenkins nodes on first use.
+It checks for missed node events and abandoned plans once a minute.
+An outstanding plan keeps its reservation while Jenkins can still submit it, regardless of its age.
+
+The Metrics plugin exposes the following controller-wide metrics across Kubernetes clouds.
+
+| Metric | Meaning |
+| --- | --- |
+| `kubernetes.cloud.provision.reserved.executors` | Executors charged to the cloud caps |
+| `kubernetes.cloud.provision.installed.executors` | Executors on tracked Jenkins agents |
+| `kubernetes.cloud.provision.pending.executors` | Executors reserved by plans awaiting handoff |
+| `kubernetes.cloud.provision.pending.oldest.seconds` | Age of the oldest pending reservation, or zero when none are pending |
+| `kubernetes.cloud.provision.reconciled` | Number of corrections made by the periodic check |
+
+When `kubernetes.cloud.provision.reached.global.cap` keeps increasing, compare installed executors with Jenkins nodes and check the age of pending plans.
+The gauges are sampled separately and can differ briefly during provisioning.
+
 ## Deleting pods in bad state
 
     kubectl get pods -o name --selector=jenkins=slave --all-namespaces  | xargs -I {} kubectl delete {}

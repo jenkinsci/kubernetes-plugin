@@ -5,6 +5,11 @@ import java.util.Locale;
 public class MetricNames {
     private static final String PREFIX = "kubernetes.cloud";
 
+    public static final String PROVISION_RESERVED = PREFIX + ".provision.reserved.executors";
+    public static final String PROVISION_INSTALLED = PREFIX + ".provision.installed.executors";
+    public static final String PROVISION_PENDING = PREFIX + ".provision.pending.executors";
+    public static final String PROVISION_OLDEST = PREFIX + ".provision.pending.oldest.seconds";
+    public static final String PROVISION_REPAIRED = PREFIX + ".provision.reconciled";
     public static final String CREATION_FAILED = PREFIX + ".pods.creation.failed";
     public static final String PODS_CREATED = PREFIX + ".pods.created";
     public static final String LAUNCH_FAILED = PREFIX + ".pods.launch.failed";

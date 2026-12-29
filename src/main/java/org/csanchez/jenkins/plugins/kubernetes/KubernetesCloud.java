@@ -695,7 +695,9 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
     @Override
     public Collection<NodeProvisioner.PlannedNode> provision(
             @NonNull final Cloud.CloudState state, final int excessWorkload) {
-        var limitRegistrationResults = new LimitRegistrationResults(this);
+        var limits = KubernetesProvisioningLimits.get();
+        var reservations = new ArrayList<KubernetesProvisioningLimits.Reservation>();
+        boolean submitted = false;
         try {
             Label label = state.getLabel();
             // Planned nodes, will be launched on the next round of NodeProvisioner
@@ -713,13 +715,19 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
                 // check overall concurrency limit using the default label(s) on all templates
                 int numExecutors = 1;
                 PodTemplate unwrappedTemplate = getUnwrappedTemplate(podTemplate);
-                while (toBeProvisioned > 0 && limitRegistrationResults.register(podTemplate, numExecutors)) {
-                    plannedNodes.add(PlannedNodeBuilderFactory.createInstance()
+                while (toBeProvisioned > 0) {
+                    var reservation = limits.reserve(this, podTemplate, numExecutors);
+                    if (reservation == null) {
+                        break;
+                    }
+                    reservations.add(reservation);
+                    var plan = PlannedNodeBuilderFactory.createInstance()
                             .cloud(this)
                             .template(unwrappedTemplate)
                             .label(label)
-                            .numExecutors(1)
-                            .build());
+                            .numExecutors(numExecutors)
+                            .build();
+                    plannedNodes.add(limits.track(reservation, plan));
                     toBeProvisioned--;
                 }
                 if (!plannedNodes.isEmpty()) {
@@ -730,6 +738,7 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
                     Metrics.metricRegistry()
                             .counter(MetricNames.PROVISION_NODES)
                             .inc(plannedNodes.size());
+                    submitted = true;
                     return plannedNodes;
                 }
             }
@@ -750,11 +759,13 @@ public class KubernetesCloud extends Cloud implements PodTemplateGroup {
                         "Failed to count the # of live instances on Kubernetes",
                         cause != null ? cause : e);
             }
-            limitRegistrationResults.unregister();
         } catch (Exception e) {
             Metrics.metricRegistry().counter(MetricNames.PROVISION_FAILED).inc();
             LOGGER.log(Level.WARNING, "Failed to count the # of live instances on Kubernetes", e);
-            limitRegistrationResults.unregister();
+        } finally {
+            if (!submitted) {
+                reservations.forEach(limits::release);
+            }
         }
         return Collections.emptyList();
     }
