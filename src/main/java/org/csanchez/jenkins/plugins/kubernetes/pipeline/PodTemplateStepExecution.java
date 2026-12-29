@@ -118,6 +118,7 @@ public class PodTemplateStepExecution extends AbstractStepExecutionImpl {
         newTemplate.setSchedulerName(step.getSchedulerName());
         newTemplate.setRunAsUser(step.getRunAsUser());
         newTemplate.setRunAsGroup(step.getRunAsGroup());
+        newTemplate.setSupplementalGroups(step.getSupplementalGroups());
         if (step.getHostNetwork() != null) {
             newTemplate.setHostNetwork(step.getHostNetwork());
         }
