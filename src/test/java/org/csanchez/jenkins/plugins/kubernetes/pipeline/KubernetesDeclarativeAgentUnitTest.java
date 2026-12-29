@@ -60,6 +60,7 @@ class KubernetesDeclarativeAgentUnitTest {
         instance.setInheritFrom("inheritFrom");
         instance.setAgentContainer("agentContainer");
         instance.setAgentInjection(true);
+        instance.setSchedulerName("schedulerName");
         Map<String, Object> args = instance.getAsArgs();
 
         assertThat(args.get("cloud"), equalTo("cloud"));
@@ -71,6 +72,14 @@ class KubernetesDeclarativeAgentUnitTest {
         assertThat(args.get("inheritFrom"), equalTo("inheritFrom"));
         assertThat(args.get("agentContainer"), equalTo("agentContainer"));
         assertThat(args.get("agentInjection"), equalTo(true));
+        assertThat(args.get("schedulerName"), equalTo("schedulerName"));
+    }
+
+    @Test
+    void serializationEmptySchedulerName() {
+        instance.setSchedulerName("");
+        Map<String, Object> args = instance.getAsArgs();
+        assertThat(args, equalTo(Collections.emptyMap()));
     }
 
     @Test
@@ -92,6 +101,7 @@ class KubernetesDeclarativeAgentUnitTest {
         workspaceVolume.setAccessModes("ReadWrite");
         instance.setWorkspaceVolume(workspaceVolume);
         instance.setPodRetention(new Never());
+        instance.setSchedulerName("scheduler");
         instance.setInheritFrom("inheritFrom");
         dg.assertGenerateDirective(directive, """
                         agent {
@@ -99,6 +109,7 @@ class KubernetesDeclarativeAgentUnitTest {
                             cloud 'cloud'
                             inheritFrom 'inheritFrom'
                             podRetention never()
+                            schedulerName 'scheduler'
                             workspaceVolume dynamicPVC(accessModes: 'ReadWrite', requestsSize: '1G', storageClassName: 'sc')
                             yaml 'yaml'
                             yamlMergeStrategy merge()
