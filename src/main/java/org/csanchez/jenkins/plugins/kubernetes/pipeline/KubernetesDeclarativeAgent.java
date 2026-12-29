@@ -423,6 +423,9 @@ public class KubernetesDeclarativeAgent extends RetryableDeclarativeAgent<Kubern
         if (serviceAccount != null && !serviceAccount.isEmpty()) {
             argMap.put("serviceAccount", serviceAccount);
         }
+        if (schedulerName != null && !schedulerName.isEmpty()) {
+            argMap.put("schedulerName", schedulerName);
+        }
         if (nodeSelector != null && !nodeSelector.isEmpty()) {
             argMap.put("nodeSelector", nodeSelector);
         }
@@ -472,6 +475,7 @@ public class KubernetesDeclarativeAgent extends RetryableDeclarativeAgent<Kubern
             "idleMinutes",
             "activeDeadlineSeconds",
             "serviceAccount",
+            "schedulerName",
             "nodeSelector",
             "workingDir",
             "workspaceVolume",
