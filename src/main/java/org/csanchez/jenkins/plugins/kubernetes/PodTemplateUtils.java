@@ -18,6 +18,7 @@ import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerBuilder;
 import io.fabric8.kubernetes.api.model.EnvFromSource;
 import io.fabric8.kubernetes.api.model.EnvVar;
+import io.fabric8.kubernetes.api.model.HostAlias;
 import io.fabric8.kubernetes.api.model.LocalObjectReference;
 import io.fabric8.kubernetes.api.model.ObjectMeta;
 import io.fabric8.kubernetes.api.model.Pod;
@@ -305,6 +306,11 @@ public class PodTemplateUtils {
         Optional.ofNullable(parent.getSpec().getTolerations()).ifPresent(combinedTolerations::addAll);
         Optional.ofNullable(template.getSpec().getTolerations()).ifPresent(combinedTolerations::addAll);
 
+        // Host aliases
+        List<HostAlias> combinedHostAliases = new ArrayList<>();
+        Optional.ofNullable(parent.getSpec().getHostAliases()).ifPresent(combinedHostAliases::addAll);
+        Optional.ofNullable(template.getSpec().getHostAliases()).ifPresent(combinedHostAliases::addAll);
+
         //        WorkspaceVolume workspaceVolume = template.isCustomWorkspaceVolumeEnabled() &&
         // template.getWorkspaceVolume() != null ? template.getWorkspaceVolume() : parent.getWorkspaceVolume();
 
@@ -338,6 +344,8 @@ public class PodTemplateUtils {
                 .withInitContainers(combinedInitContainers) //
                 .withVolumes(combinedVolumes) //
                 .withTolerations(combinedTolerations) //
+                .withAffinity(h.resolve(PodSpec::getAffinity, Objects::isNull)) //
+                .withHostAliases(combinedHostAliases) //
                 .withImagePullSecrets(new ArrayList<>(imagePullSecrets));
 
         // Security context
