@@ -9,8 +9,10 @@ import static org.mockito.Mockito.*;
 
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.EnvVar;
+import io.fabric8.kubernetes.api.model.HostAlias;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodSecurityContext;
+import io.fabric8.kubernetes.api.model.PodSpec;
 import io.fabric8.kubernetes.api.model.Quantity;
 import io.fabric8.kubernetes.api.model.ResourceRequirements;
 import io.fabric8.kubernetes.api.model.Volume;
@@ -892,6 +894,55 @@ class PodTemplateBuilderTest {
         PodTemplate result = combine(parent, child);
         Pod pod = new PodTemplateBuilder(result, slave).build();
         assertEquals("custom-scheduler", pod.getSpec().getSchedulerName());
+    }
+
+    @Issue({"JENKINS-72943", "JENKINS-74801"})
+    @Test
+    void yamlMergeAffinityAndHostAliases() {
+        PodTemplate parent = new PodTemplate();
+        parent.setYaml("""
+                spec:
+                  hostAliases:
+                  - ip: 127.0.0.1
+                    hostnames:
+                    - foo.local
+                """);
+
+        PodTemplate child = new PodTemplate();
+        child.setYaml("""
+                spec:
+                  affinity:
+                    nodeAffinity:
+                      requiredDuringSchedulingIgnoredDuringExecution:
+                        nodeSelectorTerms:
+                        - matchExpressions:
+                          - key: topology.kubernetes.io/zone
+                            operator: In
+                            values:
+                            - zone-a
+                  hostAliases:
+                  - ip: 10.1.2.3
+                    hostnames:
+                    - bar.local
+                """);
+        child.setInheritFrom("parent");
+        child.setYamlMergeStrategy(merge());
+        PodTemplate result = combine(parent, child);
+        PodSpec spec = new PodTemplateBuilder(result, slave).build().getSpec();
+        assertNotNull(spec.getAffinity());
+        assertEquals(
+                List.of("zone-a"),
+                spec.getAffinity()
+                        .getNodeAffinity()
+                        .getRequiredDuringSchedulingIgnoredDuringExecution()
+                        .getNodeSelectorTerms()
+                        .get(0)
+                        .getMatchExpressions()
+                        .get(0)
+                        .getValues());
+        assertEquals(
+                List.of("127.0.0.1", "10.1.2.3"),
+                spec.getHostAliases().stream().map(HostAlias::getIp).toList());
     }
 
     @Test

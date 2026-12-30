@@ -49,6 +49,7 @@ import io.fabric8.kubernetes.api.model.ConfigMapEnvSource;
 import io.fabric8.kubernetes.api.model.Container;
 import io.fabric8.kubernetes.api.model.ContainerBuilder;
 import io.fabric8.kubernetes.api.model.EnvFromSource;
+import io.fabric8.kubernetes.api.model.HostAlias;
 import io.fabric8.kubernetes.api.model.ObjectMeta;
 import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.api.model.PodBuilder;
@@ -713,6 +714,80 @@ class PodTemplateUtilsTest {
         assertThat(
                 result.getSpec().getTolerations(),
                 containsInAnyOrder(toleration1, toleration2, toleration3, toleration4));
+    }
+
+    @Issue("JENKINS-72943")
+    @Test
+    void shouldCombineAffinity() {
+        Pod parent = podWithNodeAffinity("parent");
+        Pod child = podWithNodeAffinity("child");
+        Pod none = new PodBuilder()
+                .withNewMetadata()
+                .endMetadata()
+                .withNewSpec()
+                .endSpec()
+                .build();
+
+        assertEquals(
+                child.getSpec().getAffinity(), combine(parent, child).getSpec().getAffinity());
+        assertEquals(
+                child.getSpec().getAffinity(), combine(none, child).getSpec().getAffinity());
+        assertEquals(
+                parent.getSpec().getAffinity(), combine(parent, none).getSpec().getAffinity());
+        assertNull(combine(none, none).getSpec().getAffinity());
+    }
+
+    private static Pod podWithNodeAffinity(String zone) {
+        return new PodBuilder()
+                .withNewMetadata()
+                .endMetadata()
+                .withNewSpec()
+                .withNewAffinity()
+                .withNewNodeAffinity()
+                .withNewRequiredDuringSchedulingIgnoredDuringExecution()
+                .addNewNodeSelectorTerm()
+                .addNewMatchExpression()
+                .withKey("topology.kubernetes.io/zone")
+                .withOperator("In")
+                .withValues(zone)
+                .endMatchExpression()
+                .endNodeSelectorTerm()
+                .endRequiredDuringSchedulingIgnoredDuringExecution()
+                .endNodeAffinity()
+                .endAffinity()
+                .endSpec()
+                .build();
+    }
+
+    @Issue("JENKINS-74801")
+    @Test
+    void shouldCombineAllHostAliases() {
+        HostAlias alias1 = new HostAlias(List.of("foo.local"), "127.0.0.1");
+        HostAlias alias2 = new HostAlias(List.of("bar.local"), "10.1.2.3");
+        Pod pod1 = new PodBuilder()
+                .withNewMetadata()
+                .endMetadata()
+                .withNewSpec()
+                .withHostAliases(alias1)
+                .endSpec()
+                .build();
+        Pod pod2 = new PodBuilder()
+                .withNewMetadata()
+                .endMetadata()
+                .withNewSpec()
+                .withHostAliases(alias2)
+                .endSpec()
+                .build();
+        Pod none = new PodBuilder()
+                .withNewMetadata()
+                .endMetadata()
+                .withNewSpec()
+                .endSpec()
+                .build();
+
+        assertThat(combine(pod1, pod2).getSpec().getHostAliases(), contains(alias1, alias2));
+        assertThat(combine(none, pod2).getSpec().getHostAliases(), contains(alias2));
+        assertThat(combine(pod1, none).getSpec().getHostAliases(), contains(alias1));
     }
 
     @Test
