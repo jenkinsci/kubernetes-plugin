@@ -31,6 +31,7 @@ import io.fabric8.kubernetes.api.model.Pod;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import io.fabric8.kubernetes.client.KubernetesClientException;
 import io.fabric8.kubernetes.client.utils.Serialization;
+import java.io.File;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Collections;
@@ -370,6 +371,26 @@ public class KubernetesSlave extends AbstractCloudSlave {
             // }
         }
         return retentionPolicy;
+    }
+
+    /**
+     * {@inheritDoc}
+     * <p>Does not leave anything on disk for an agent that has been removed in the meantime. In particular
+     * {@link Jenkins#addNode} starts the launcher before it saves the node, so if the launch fails quickly, for example
+     * because a resource quota is exceeded, the agent may already be terminated when this is called.
+     */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void save() throws IOException {
+        super.save();
+        // Check after writing: removing a node first unregisters it and then deletes its directory, so either that
+        // deletion happens after the write, or the node is already unregistered here.
+        Jenkins jenkins = Jenkins.get();
+        if (jenkins.getNode(name) == null) {
+            LOGGER.log(Level.FINE, "Agent {0} has been removed, deleting its directory", name);
+            // Not getRootDir(), which throws an exception if this node has never been registered.
+            Util.deleteRecursive(new File(jenkins.getRootDir(), "nodes/" + name));
+        }
     }
 
     @Override
